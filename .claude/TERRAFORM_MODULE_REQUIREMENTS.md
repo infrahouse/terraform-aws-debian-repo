@@ -83,7 +83,7 @@ plugins:
 - `CODING_STANDARD.md` (or link to central one)
 - `.terraform-docs.yml`
 - `mkdocs.yml`
-- `.github/workflows/release.yml` (auto-create GitHub Releases from tags)
+- `.github/workflows/release.yml` (auto-create GitHub Releases from tags; github-control pushes it, see below)
 - `examples/` directory with working examples
 
 **Should Have:**
@@ -109,8 +109,11 @@ plugins:
     ):
     ```
   - Makefile targets: `test-keep`/`test-clean` (for development), `test` (for CI)
-- Pre-commit hooks (terraform fmt, terraform-docs, tflint)
-- `make bootstrap` must install pre-commit hooks (via `install-hooks` dependency)
+- Git hooks in `hooks/`, managed by github-control:
+  - `hooks/pre-commit` runs terraform fmt, terraform-docs and a trailing newline check
+  - `hooks/commit-msg` enforces conventional commit messages
+- `make bootstrap` must install the git hooks (via `install-hooks` dependency, see `Makefile-example`)
+- Do not use the pre-commit framework: no `.pre-commit-config.yaml`, no `pre-commit install`
 - Automated CI/CD with terraform validate and plan
 - Security scanning (OSV, checkov, tfsec)
 
@@ -123,31 +126,30 @@ The repository must contain a `.checkov.yml` configuration file.
 
 ### 5. Release Automation
 
-**GitHub Release Workflow** (`.github/workflows/release.yml`):
-- Automatically creates GitHub Releases when tags are pushed
-- Includes CHANGELOG.md content in release notes
+**GitHub Release Workflow** (`.github/workflows/release.yml`): github-control pushes it into every module repository
+and overwrites it on every apply, so a module neither writes nor edits it. It calls infrahouse/workflows'
+`release.yml` at `v1`, where the actions it runs are pinned by commit SHA; a module's workflows pin nothing and
+reference no action by tag. On a pushed version tag it:
+- Creates the GitHub Release, marked latest, with the tag's changelog from `git-cliff` and the repository's
+  `cliff.toml` as its notes
 - Enables the "Latest Release" badge in README
 
 ```yaml
-name: Create Release
-on:
+---
+name: Release
+
+on:  # yamllint disable-line rule:truthy
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]*'
+      - '[0-9]*'
+
+permissions:
+  contents: write
 
 jobs:
   release:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          body_path: CHANGELOG.md
-          generate_release_notes: true
+    uses: infrahouse/workflows/.github/workflows/release.yml@v1
 ```
 
 **Release Process** (via Makefile targets):
