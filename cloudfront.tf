@@ -99,8 +99,11 @@ resource "aws_cloudfront_function" "http_auth" {
   )
 }
 
+# An origin access control's name is unique in the whole AWS account, in every region. The codename isn't: two
+# repositories for one codename in an account, or one left behind by an interrupted test, would collide. The bucket
+# name is globally unique and at most 63 characters, within the name's limit of 64. A rename is an in-place update.
 resource "aws_cloudfront_origin_access_control" "repo-storage" {
-  name                              = "repo-storage-${var.repository_codename}"
+  name                              = var.bucket_name
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
